@@ -12,7 +12,6 @@ import '../../core/utils/haptics.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_text_field.dart';
-import '../../core/widgets/ads/native_ad_widget.dart';
 import '../../core/widgets/category_icon.dart';
 import '../../services/ads/rewards_service.dart';
 import '../../services/categorization/rule_categorizer.dart';
@@ -323,8 +322,6 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
             icon: Icons.check,
             onTap: _value > 0 ? _save : null,
           ),
-          const SizedBox(height: AppSpacing.md),
-          const NativeAdCard(),
           const SizedBox(height: AppSpacing.sm),
         ],
       ),

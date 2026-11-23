@@ -85,6 +85,10 @@ class AdsManager {
       _adFreeUntil = DateTime.fromMillisecondsSinceEpoch(untilMs);
     }
     try {
+      if (AdConfig.testDeviceIds.isNotEmpty) {
+        await MobileAds.instance.updateRequestConfiguration(
+            RequestConfiguration(testDeviceIds: AdConfig.testDeviceIds));
+      }
       await MobileAds.instance.initialize();
     } catch (e) {
       debugPrint('MobileAds init failed: $e');
@@ -390,10 +394,9 @@ class AdsManager {
   void onPageOpened() {
     if (!_initialized || isAdFreeActive || _riOffering) return;
     _pageOpens++;
-    if (_pageOpens % AdConfig.rewardedInterstitialEveryNPages != 0) {
-      _maybeShowPageInterstitial();
-      return;
-    }
+    // No plain interstitial on tab switches: a full-screen ad appearing under
+    // the user's navigation tap draws accidental clicks (invalid traffic).
+    if (_pageOpens % AdConfig.rewardedInterstitialEveryNPages != 0) return;
     final now = DateTime.now();
     if (now.difference(_lastRiOffer) < AdConfig.rewardedInterstitialMinGap ||
         now.difference(_lastInterstitial) < AdConfig.interstitialMinGap) {
@@ -441,20 +444,6 @@ class AdsManager {
         ],
       ),
     ).whenComplete(() => _riOffering = false);
-  }
-
-  /// Plain interstitial on tab switches that aren't a rewarded-interstitial
-  /// turn: every 2nd page open, gated by the same time gaps so full-screen
-  /// ads never land back to back.
-  void _maybeShowPageInterstitial() {
-    if (_pageOpens % 2 != 0 || _interstitial == null) return;
-    final now = DateTime.now();
-    if (now.difference(_lastInterstitial) < AdConfig.interstitialMinGap ||
-        now.difference(_lastRiOffer) < const Duration(seconds: 90)) {
-      return;
-    }
-    _lastInterstitial = now;
-    _interstitial!.show();
   }
 
   Future<void> _showRewardedInterstitial() async {

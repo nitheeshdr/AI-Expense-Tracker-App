@@ -184,8 +184,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 showTransactionDetail(context, ref, t),
                           ),
                         ),
-                        // Inline native ad every 6 rows (max 4) blends into feed.
-                        if (++rowCount % 6 == 0 && rowCount <= 24)
+                        // Sparse inline native ads (max 2), spaced well
+                        // apart so swipe/tap on rows can't land on them.
+                        if (++rowCount % 10 == 0 && rowCount <= 20)
                           const NativeAdCard(),
                       ],
                     ],

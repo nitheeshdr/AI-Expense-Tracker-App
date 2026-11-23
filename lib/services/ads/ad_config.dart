@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 /// Central place for AdMob unit IDs and global ad behavior.
 ///
 /// Ships with Google's official **test** ad units so ads render immediately
@@ -9,8 +11,15 @@ import 'dart:io';
 class AdConfig {
   AdConfig._();
 
-  /// Flip to true to use Google's test ad units while developing.
-  static const bool useTestAds = false;
+  /// Debug/profile builds always use Google's test units so running the app
+  /// on your own phone never generates live (invalid) impressions or clicks.
+  /// Only release builds serve real ads.
+  static const bool useTestAds = !kReleaseMode;
+
+  /// Hashed IDs of your own phones / testers' phones. Even in release builds
+  /// these devices get test ads. Find the ID in logcat after an ad request:
+  /// "Use RequestConfiguration.Builder().setTestDeviceIds(Arrays.asList("...")"
+  static const List<String> testDeviceIds = <String>[];
 
   // --- Google's official test unit IDs (safe to ship while testing) ---
   static const _testBannerAndroid = 'ca-app-pub-3940256099942544/9214589741';
@@ -76,6 +85,6 @@ class AdConfig {
   /// Show an interstitial at most once every N qualifying actions, and never
   /// more often than [interstitialMinGap]. Tuned for higher fill while staying
   /// within AdMob's UX expectations (avoid back-to-back full-screen ads).
-  static const int interstitialEveryNActions = 2;
-  static const Duration interstitialMinGap = Duration(seconds: 45);
+  static const int interstitialEveryNActions = 4;
+  static const Duration interstitialMinGap = Duration(minutes: 3);
 }
