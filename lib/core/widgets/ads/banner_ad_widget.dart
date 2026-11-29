@@ -21,7 +21,14 @@ class BannerAdCard extends StatefulWidget {
   State<BannerAdCard> createState() => _BannerAdCardState();
 }
 
-class _BannerAdCardState extends State<BannerAdCard> {
+class _BannerAdCardState extends State<BannerAdCard>
+    with AutomaticKeepAliveClientMixin {
+  // Keep the loaded ad alive while it's scrolled off-screen. Without this,
+  // ListView disposes the slot and every scroll back fires a brand-new ad
+  // request + impression — inflated traffic AdMob flags as invalid.
+  @override
+  bool get wantKeepAlive => true;
+
   BannerAd? _ad;
   AdSize? _size;
   int _width = 0;
@@ -102,6 +109,7 @@ class _BannerAdCardState extends State<BannerAdCard> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final cs = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {

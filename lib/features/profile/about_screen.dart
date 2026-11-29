@@ -21,6 +21,11 @@ class _Release {
 }
 
 const _changelog = [
+  _Release('3.6.5', 'Nov 2026', [
+    'Removed the Naazhi promo banner from the home screen',
+    'Fixed: ads in scrolling lists no longer reload every time you scroll past them',
+    'Fewer wasted ad requests — empty ad slots no longer retry repeatedly',
+  ]),
   _Release('3.6.1', 'Nov 2026', [
     'Removed Meta Audience Network — ads now serve from Google AdMob only',
     'New: discover our Naazhi: Notes, To-do & Journal app from a banner on the home screen',

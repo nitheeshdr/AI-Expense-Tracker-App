@@ -19,7 +19,13 @@ class NativeAdCard extends StatefulWidget {
   State<NativeAdCard> createState() => _NativeAdCardState();
 }
 
-class _NativeAdCardState extends State<NativeAdCard> {
+class _NativeAdCardState extends State<NativeAdCard>
+    with AutomaticKeepAliveClientMixin {
+  // Keep the loaded ad alive while it's scrolled off-screen so scrolling
+  // back doesn't fire a fresh ad request + impression every time.
+  @override
+  bool get wantKeepAlive => true;
+
   NativeAd? _ad;
   bool _loaded = false;
   bool _built = false;
@@ -121,6 +127,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final c = AppTheme.of(context);
     if (!_loaded || _ad == null || AdsManager.instance.isAdFreeActive) {
       return const SizedBox.shrink();

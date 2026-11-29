@@ -111,10 +111,12 @@ class AdsManager {
   /// native slots try again (e.g. after connectivity comes back).
   final ValueNotifier<int> resumeTick = ValueNotifier(0);
 
-  /// Whether a failed load is worth retrying. Only INVALID_REQUEST (1) is a
-  /// config problem that retrying can't fix; no-fill (3), network (2) and
-  /// internal (0) errors are transient.
-  static bool isRetryable(LoadAdError err) => err.code != 1;
+  /// Whether a failed load is worth retrying. Only network (2) and internal
+  /// (0) errors are transient. INVALID_REQUEST (1) is a config problem, and
+  /// NO_FILL (3) means AdMob has nothing for this user right now — retrying
+  /// just stacks up unmatched requests that hurt match rate and look like
+  /// request spam. The next foreground resume gets a fresh try instead.
+  static bool isRetryable(LoadAdError err) => err.code == 0 || err.code == 2;
 
   /// [retryDelay] plus up to 25% jitter so slots don't all retry in lockstep.
   static Duration retryDelayJittered(int attempt) {
@@ -361,6 +363,7 @@ class AdsManager {
 
   void _loadRewardedInterstitial() {
     if (_riLoading || _rewardedInterstitial != null) return;
+    if (AdConfig.rewardedInterstitialUnit.isEmpty) return; // not configured
     _riLoading = true;
     RewardedInterstitialAd.load(
       adUnitId: AdConfig.rewardedInterstitialUnit,
