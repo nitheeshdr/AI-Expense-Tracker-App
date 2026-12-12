@@ -11,7 +11,7 @@
         <!-- AdMob App ID (production). -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3559451187289773~4777545222"/>
+            android:value="ca-app-pub-6621171335214437~2703771680"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"

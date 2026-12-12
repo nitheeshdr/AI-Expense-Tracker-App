@@ -21,6 +21,9 @@ class _Release {
 }
 
 const _changelog = [
+  _Release('3.6.6', 'Dec 2026', [
+    'Ad configuration update',
+  ]),
   _Release('3.6.5', 'Nov 2026', [
     'Removed the Naazhi promo banner from the home screen',
     'Fixed: ads in scrolling lists no longer reload every time you scroll past them',

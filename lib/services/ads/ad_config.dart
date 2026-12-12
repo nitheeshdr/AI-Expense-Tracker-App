@@ -34,24 +34,24 @@ class AdConfig {
 
   // --- Real production unit IDs (Android). iOS reuses them since this build
   //     targets Android; add separate iOS units if you ship to iOS. ---
-  static const _prodBannerAndroid = 'ca-app-pub-3559451187289773/1713619378';
-  static const _prodBannerIos = 'ca-app-pub-3559451187289773/1713619378';
+  static const _prodBannerAndroid = 'ca-app-pub-6621171335214437/8858116499';
+  static const _prodBannerIos = 'ca-app-pub-6621171335214437/8858116499';
   static const _prodInterstitialAndroid =
-      'ca-app-pub-3559451187289773/2451985973';
-  static const _prodInterstitialIos = 'ca-app-pub-3559451187289773/2451985973';
-  static const _prodRewardedAndroid = 'ca-app-pub-3559451187289773/6199659298';
-  static const _prodRewardedIos = 'ca-app-pub-3559451187289773/6199659298';
-  static const _prodNativeAndroid = 'ca-app-pub-3559451187289773/9125526338';
-  static const _prodNativeIos = 'ca-app-pub-3559451187289773/9125526338';
+      'ca-app-pub-6621171335214437/2521984455';
+  static const _prodInterstitialIos = 'ca-app-pub-6621171335214437/2521984455';
+  static const _prodRewardedAndroid = 'ca-app-pub-6621171335214437/6231953156';
+  static const _prodRewardedIos = 'ca-app-pub-6621171335214437/6231953156';
+  static const _prodNativeAndroid = 'ca-app-pub-6621171335214437/8895821116';
+  static const _prodNativeIos = 'ca-app-pub-6621171335214437/8895821116';
 
   static const _testRewardedInterstitialAndroid =
       'ca-app-pub-3940256099942544/5354046379';
   static const _testRewardedInterstitialIos =
       'ca-app-pub-3940256099942544/6978759866';
-  // No rewarded-interstitial unit on the new AdMob account yet. Empty
-  // disables the format in release builds; paste the unit ID here to enable.
-  static const _prodRewardedInterstitialAndroid = '';
-  static const _prodRewardedInterstitialIos = '';
+  static const _prodRewardedInterstitialAndroid =
+      'ca-app-pub-6621171335214437/4549098527';
+  static const _prodRewardedInterstitialIos =
+      'ca-app-pub-6621171335214437/4549098527';
 
   static bool get _android => Platform.isAndroid;
 
