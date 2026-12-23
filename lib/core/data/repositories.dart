@@ -30,6 +30,22 @@ class TransactionRepository {
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  /// Inserts only transactions whose id isn't stored yet and returns how many
+  /// were added. Rows already there are left alone, keeping the user's edits.
+  Future<int> insertNew(List<TransactionEntity> txns) async {
+    final db = await AppDatabase.instance.database;
+    var added = 0;
+    for (final t in txns) {
+      final existing = await db.query('transactions',
+          columns: ['id'], where: 'id = ?', whereArgs: [t.id], limit: 1);
+      if (existing.isNotEmpty) continue;
+      await db.insert('transactions', t.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+      added++;
+    }
+    return added;
+  }
+
   Future<void> delete(String id) async {
     final db = await AppDatabase.instance.database;
     await db.delete('transactions', where: 'id = ?', whereArgs: [id]);

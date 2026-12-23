@@ -59,10 +59,24 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     final c = AppTheme.of(context);
     final state = ref.watch(aiControllerProvider).value ?? const AiState();
 
+    // LayoutBuilder re-runs when the keyboard resizes the page. The inset is
+    // read from the view because Scaffold strips it from MediaQuery.
     return AppScaffold(
-      child: Column(
+      child: LayoutBuilder(builder: (context, _) {
+        final keyboardOpen = View.of(context).viewInsets.bottom > 0;
+        return Column(
         children: [
           _Header(),
+          // Up here, away from the suggestion chips, text field and Send.
+          // Hidden (but kept loaded) while typing: with the keyboard up there
+          // is hardly room for the chat itself.
+          Offstage(
+            offstage: keyboardOpen,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.screenH),
+              child: BannerAdCard(),
+            ),
+          ),
           Expanded(
             child: state.messages.isEmpty
                 ? _Empty(onPick: _send)
@@ -99,10 +113,6 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                 ],
               ),
             ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSpacing.screenH),
-            child: BannerAdCard(),
-          ),
           // Composer
           Padding(
             // Fixed bottom padding (96) didn't account for the device's own
@@ -144,7 +154,8 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
             ),
           ),
         ],
-      ),
+        );
+      }),
     );
   }
 }

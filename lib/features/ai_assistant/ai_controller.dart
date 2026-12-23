@@ -57,8 +57,8 @@ class AiController extends AsyncNotifier<AiState> {
       thinking: false,
     ));
 
-    // A completed AI exchange is a meaningful action → may show interstitial.
-    await ref.read(adsManagerProvider).registerActionAndMaybeShow();
+    // No interstitial here: the answer arrives at an unpredictable moment, so
+    // a full-screen ad would land under whatever the user is tapping.
   }
 
   Future<void> clear() async {

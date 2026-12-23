@@ -29,6 +29,36 @@ class AdsManager {
   DateTime _lastInterstitial = DateTime.fromMillisecondsSinceEpoch(0);
 
   static const _kAdFreeUntil = 'ad_free_until';
+  static const _kTesterMode = 'ads_tester_mode';
+
+  /// Turns Google test ads on/off for this phone, so the developer and testers
+  /// can use release builds without generating invalid traffic. Applies to the
+  /// next app start, since live ads may already be loaded. Returns the new
+  /// value.
+  Future<bool> toggleTesterMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final on = !(prefs.getBool(_kTesterMode) ?? false);
+    await prefs.setBool(_kTesterMode, on);
+    return on;
+  }
+
+  DateTime? _fullScreenOpenedAt;
+  DateTime _fullScreenClosedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// True while a full-screen ad covers the app or has only just closed. The
+  /// app gets a "resumed" event then, which is not the user coming back.
+  bool get isReturningFromAd =>
+      // Time-boxed in case the SDK never reports the ad closing.
+      (_fullScreenOpenedAt != null &&
+          DateTime.now().difference(_fullScreenOpenedAt!) <
+              const Duration(minutes: 5)) ||
+      DateTime.now().difference(_fullScreenClosedAt) <
+          const Duration(seconds: 2);
+
+  void _onFullScreenClosed() {
+    _fullScreenOpenedAt = null;
+    _fullScreenClosedAt = DateTime.now();
+  }
   DateTime? _adFreeUntil;
 
   /// True while the user's earned "watch a rewarded ad, go ad-free" window
@@ -84,6 +114,7 @@ class AdsManager {
     if (untilMs != null) {
       _adFreeUntil = DateTime.fromMillisecondsSinceEpoch(untilMs);
     }
+    AdConfig.testerMode = prefs.getBool(_kTesterMode) ?? false;
     try {
       if (AdConfig.testDeviceIds.isNotEmpty) {
         await MobileAds.instance.updateRequestConfiguration(
@@ -101,6 +132,14 @@ class AdsManager {
     _loadInterstitial();
     _loadRewarded();
     _loadRewardedInterstitial();
+  }
+
+  /// Lets widget tests exercise ad slots without the consent/SDK startup.
+  @visibleForTesting
+  void debugMarkReady() {
+    _initialized = true;
+    ready.value = true;
+    _loadRewarded();
   }
 
   /// Flips to true once the SDK is initialized and ads may be requested.
@@ -181,7 +220,9 @@ class AdsManager {
 
   // ---------------- Interstitial ----------------
   void _loadInterstitial() {
-    if (_interstitialLoading || _interstitial != null) return;
+    if (_interstitialLoading || _interstitial != null || isAdFreeActive) {
+      return;
+    }
     _interstitialLoading = true;
     InterstitialAd.load(
       adUnitId: AdConfig.interstitialUnit,
@@ -194,14 +235,14 @@ class AdsManager {
           _interstitial = ad;
           ad.fullScreenContentCallback = FullScreenContentCallback(
             onAdDismissedFullScreenContent: (ad) {
+              _onFullScreenClosed();
               ad.dispose();
-              _interstitial = null;
               _loadInterstitial();
               _offerAdFreeSoon();
             },
             onAdFailedToShowFullScreenContent: (ad, err) {
+              _onFullScreenClosed();
               ad.dispose();
-              _interstitial = null;
               _loadInterstitial();
             },
           );
@@ -231,9 +272,18 @@ class AdsManager {
     final dueByTime =
         DateTime.now().difference(_lastInterstitial) >
             AdConfig.interstitialMinGap;
-    if (dueByCount && dueByTime && _interstitial != null) {
+    final ad = _interstitial;
+    if (dueByCount && dueByTime && ad != null) {
       _lastInterstitial = DateTime.now();
-      await _interstitial!.show();
+      _interstitial = null; // single use
+      _fullScreenOpenedAt = DateTime.now();
+      try {
+        await ad.show();
+      } catch (e) {
+        debugPrint('Interstitial show failed: $e');
+        _onFullScreenClosed();
+        ad.dispose();
+      }
     }
   }
 
@@ -326,18 +376,6 @@ class AdsManager {
           _rewardedAttempts = 0;
           _rewardedLoadedAt = DateTime.now();
           _rewarded = ad;
-          ad.fullScreenContentCallback = FullScreenContentCallback(
-            onAdDismissedFullScreenContent: (ad) {
-              ad.dispose();
-              _rewarded = null;
-              _loadRewarded();
-            },
-            onAdFailedToShowFullScreenContent: (ad, err) {
-              ad.dispose();
-              _rewarded = null;
-              _loadRewarded();
-            },
-          );
         },
         onAdFailedToLoad: (err) {
           _rewardedLoading = false;
@@ -360,11 +398,14 @@ class AdsManager {
   int _pageOpens = 0;
   DateTime _riLoadedAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastRiOffer = DateTime.now(); // no offer right after launch
+  DateTime _lastRiRequest = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _riRequestCooldown = Duration(minutes: 10);
 
   void _loadRewardedInterstitial() {
     if (_riLoading || _rewardedInterstitial != null) return;
     if (AdConfig.rewardedInterstitialUnit.isEmpty) return; // not configured
     _riLoading = true;
+    _lastRiRequest = DateTime.now();
     RewardedInterstitialAd.load(
       adUnitId: AdConfig.rewardedInterstitialUnit,
       request: const AdRequest(),
@@ -411,7 +452,12 @@ class AdsManager {
       _rewardedInterstitial = null;
     }
     if (_rewardedInterstitial == null) {
-      _loadRewardedInterstitial();
+      // Page opens are frequent; without a cooldown every no-fill would be
+      // followed by another request a few taps later.
+      if (now.difference(_lastRiRequest) > _riRequestCooldown) {
+        _riAttempts = 0;
+        _loadRewardedInterstitial();
+      }
       return;
     }
     final context = rootNavigatorKey.currentContext;
@@ -455,34 +501,63 @@ class AdsManager {
     _rewardedInterstitial = null;
     var earned = false;
     final done = Completer<void>();
+    void finish(RewardedInterstitialAd ad) {
+      if (done.isCompleted) return;
+      _onFullScreenClosed();
+      ad.dispose();
+      _loadRewardedInterstitial();
+      done.complete();
+    }
+
     ad.fullScreenContentCallback = FullScreenContentCallback(
-      onAdDismissedFullScreenContent: (ad) {
-        ad.dispose();
-        _loadRewardedInterstitial();
-        if (!done.isCompleted) done.complete();
-      },
-      onAdFailedToShowFullScreenContent: (ad, err) {
-        ad.dispose();
-        _loadRewardedInterstitial();
-        if (!done.isCompleted) done.complete();
-      },
+      onAdDismissedFullScreenContent: finish,
+      onAdFailedToShowFullScreenContent: (ad, err) => finish(ad),
     );
-    await ad.show(onUserEarnedReward: (_, _) => earned = true);
+    _fullScreenOpenedAt = DateTime.now();
+    try {
+      await ad.show(onUserEarnedReward: (_, _) => earned = true);
+    } catch (e) {
+      debugPrint('Rewarded interstitial show failed: $e');
+      finish(ad);
+    }
     await done.future;
     if (earned) await grantAdFree(AdConfig.rewardedInterstitialReward);
   }
 
   bool get isRewardedReady => _rewarded != null;
 
-  /// Shows a rewarded ad. Resolves true if the user earned the reward.
+  /// Shows a rewarded ad and waits until it closes. Resolves true if the user
+  /// earned the reward. (`ad.show()` itself completes as soon as the ad opens,
+  /// long before any reward, so it can't be used to decide the outcome.)
   Future<bool> showRewarded() async {
     final ad = _rewarded;
     if (ad == null) {
       _loadRewarded();
       return false;
     }
+    _rewarded = null; // single use; a double tap can't show it twice
     var earned = false;
-    await ad.show(onUserEarnedReward: (_, _) => earned = true);
+    final done = Completer<void>();
+    void finish(RewardedAd ad) {
+      if (done.isCompleted) return;
+      _onFullScreenClosed();
+      ad.dispose();
+      _loadRewarded();
+      done.complete();
+    }
+
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: finish,
+      onAdFailedToShowFullScreenContent: (ad, err) => finish(ad),
+    );
+    _fullScreenOpenedAt = DateTime.now();
+    try {
+      await ad.show(onUserEarnedReward: (_, _) => earned = true);
+    } catch (e) {
+      debugPrint('Rewarded show failed: $e');
+      finish(ad);
+    }
+    await done.future;
     return earned;
   }
 

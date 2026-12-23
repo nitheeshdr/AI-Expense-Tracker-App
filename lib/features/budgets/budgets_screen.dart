@@ -87,6 +87,7 @@ class BudgetsScreen extends ConsumerWidget {
 
             // Overall budget hero ring
             budgets.when(
+              skipLoadingOnReload: true,
               loading: () => const Shimmer(height: 170, radius: AppRadii.lg),
               error: (e, _) => ErrorView(message: '$e'),
               data: (list) {
@@ -107,6 +108,7 @@ class BudgetsScreen extends ConsumerWidget {
 
             const SectionHeader(title: 'Category budgets'),
             budgets.when(
+              skipLoadingOnReload: true,
               loading: () => Column(
                 children: List.generate(
                   3,
@@ -196,6 +198,7 @@ class BudgetsScreen extends ConsumerWidget {
             // Subscriptions & autopay
             const SectionHeader(title: 'Subscriptions & autopay'),
             subscriptions.when(
+              skipLoadingOnReload: true,
               loading: () => const Shimmer(height: 70, radius: AppRadii.lg),
               error: (e, _) => ErrorView(message: '$e'),
               data: (list) {
@@ -294,6 +297,7 @@ class BudgetsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             goals.when(
+              skipLoadingOnReload: true,
               loading: () => const Shimmer(height: 90, radius: AppRadii.lg),
               error: (e, _) => ErrorView(message: '$e'),
               data: (list) {

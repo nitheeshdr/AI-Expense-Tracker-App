@@ -52,7 +52,10 @@ class DashboardScreen extends ConsumerWidget {
             ref.read(dataRevisionProvider.notifier).bump();
             await ref.read(monthSummaryProvider.future);
           },
+          // Keep the page up while data reloads. Swapping to the skeleton
+          // disposed the ad slots, so every data change re-requested ads.
           child: summaryAsync.when(
+            skipLoadingOnReload: true,
             loading: () => const _LoadingList(),
             error: (e, _) => ListView(
               children: [
@@ -1230,6 +1233,7 @@ class _RecentList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final recent = ref.watch(recentTransactionsProvider);
     return recent.when(
+      skipLoadingOnReload: true,
       loading: () =>
           Column(children: List.generate(4, (_) => const SkeletonRow())),
       error: (e, _) => ErrorView(message: '$e'),

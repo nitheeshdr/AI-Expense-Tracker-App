@@ -30,6 +30,7 @@ class MerchantDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(merchant)),
       body: detail.when(
+        skipLoadingOnReload: true,
         loading: () => const Padding(
           padding: EdgeInsets.all(AppSpacing.lg),
           child: Shimmer(height: 400, radius: AppRadii.lg),
@@ -59,7 +60,7 @@ class MerchantDetailScreen extends ConsumerWidget {
                   onTap: () => showTransactionDetail(context, ref, txn),
                 ),
                 if (i == 4) ...[
-                  const NativeAdCard(),
+                  const NativeAdCard(key: ValueKey('merchant_native')),
                   const SizedBox(height: AppSpacing.sm),
                 ],
               ],

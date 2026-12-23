@@ -15,6 +15,7 @@ import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/category_icon.dart';
 import '../../services/ads/rewards_service.dart';
 import '../../services/categorization/rule_categorizer.dart';
+import '../../services/review/review_prompt_service.dart';
 import '../../services/review/review_service.dart';
 
 /// Opens the Add Expense / Add Income / Edit flow as a Material 3 bottom sheet.
@@ -204,7 +205,10 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
       paymentMethod: _method,
     );
     final isNewManual = !_isEdit;
-    await ref.read(transactionRepoProvider).upsert(txn);
+    // Read before the sheet closes; `ref` is unusable once it's unmounted.
+    final repo = ref.read(transactionRepoProvider);
+    final ads = ref.read(adsManagerProvider);
+    await repo.upsert(txn);
     ref.read(dataRevisionProvider.notifier).bump();
     Haptics.success();
     if (mounted) {
@@ -216,11 +220,15 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
         ),
       ));
     }
-    // After a manual (custom) entry, invite the user to review the app.
-    if (isNewManual) {
-      await ReviewService.instance.requestReview();
+    // After a manual entry, occasionally invite an engaged user to review the
+    // app — never on the same save as a full-screen ad.
+    if (isNewManual &&
+        await ReviewPromptService.instance.shouldPrompt(await repo.count())) {
+      await ReviewPromptService.instance.markPrompted();
+      await ReviewService.instance.requestReview(fallbackToStore: false);
+      return;
     }
-    await ref.read(adsManagerProvider).registerActionAndMaybeShow();
+    await ads.registerActionAndMaybeShow();
   }
 
   @override

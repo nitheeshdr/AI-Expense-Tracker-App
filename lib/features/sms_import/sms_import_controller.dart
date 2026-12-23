@@ -79,15 +79,12 @@ class SmsImportController extends Notifier<SmsImportState> {
               .millisecondsSinceEpoch;
       final reader = ref.read(smsInboxReaderProvider);
       final txns = await reader.importTransactions(sinceMs: sinceMs);
-      if (txns.isNotEmpty) {
-        final repo = ref.read(transactionRepoProvider);
-        for (final t in txns) {
-          await repo.upsert(t);
-        }
-        ref.read(dataRevisionProvider.notifier).bump();
-      }
+      // The look-back window re-reads messages already stored; only refresh the
+      // app when something is actually new.
+      final added = await ref.read(transactionRepoProvider).insertNew(txns);
+      if (added > 0) ref.read(dataRevisionProvider.notifier).bump();
       await _markSynced(prefs);
-      return txns.length;
+      return added;
     } catch (_) {
       return 0;
     } finally {

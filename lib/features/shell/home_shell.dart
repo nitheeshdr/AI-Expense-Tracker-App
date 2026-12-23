@@ -158,7 +158,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Every time the app comes back to the foreground, silently pull any bank
     // SMS received in the meantime so the data is always current.
-    if (state == AppLifecycleState.resumed) {
+    // Closing a full-screen ad also "resumes" the app; that isn't the user
+    // coming back, so stay on the current tab and don't refresh anything.
+    if (state == AppLifecycleState.resumed &&
+        !AdsManager.instance.isReturningFromAd) {
       ref.read(smsImportProvider.notifier).silentSync();
       AdsManager.instance.refreshIfNeeded();
       // Returning from the background (phone home / app switcher / another

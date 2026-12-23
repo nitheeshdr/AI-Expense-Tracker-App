@@ -16,14 +16,17 @@ class ReviewService {
   /// / test build (or if Play Core declines to show one — it's quota-limited
   /// even on Play) we fall back to opening the Play Store listing directly,
   /// so tapping "Rate the app" always visibly does something.
-  Future<void> requestReview() async {
+  ///
+  /// Pass [fallbackToStore] false when the user didn't ask to rate, so the
+  /// app never throws them out to the Play Store on its own.
+  Future<void> requestReview({bool fallbackToStore = true}) async {
     try {
       if (await _review.isAvailable()) {
         await _review.requestReview();
         return;
       }
     } catch (_) {}
-    await openStoreListing();
+    if (fallbackToStore) await openStoreListing();
   }
 
   /// Opens the Play Store listing. `in_app_review`'s own

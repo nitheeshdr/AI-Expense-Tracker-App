@@ -73,7 +73,15 @@ jobs:
 
       # ── 7. Build signed APK ────────────────────────────────────────────────
       - name: Build signed APK
-        run: flutter build apk --release
+        # Only tagged versions ship live ads in the APK. The rolling
+        # "latest build" APK is sideloaded by testers, and their taps on live
+        # ads would count as invalid traffic, so it gets Google's test ads.
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            flutter build apk --release
+          else
+            flutter build apk --release --dart-define=TEST_ADS=true
+          fi
 
       # ── 8. Build signed AAB ────────────────────────────────────────────────
       - name: Build signed AAB (App Bundle)
@@ -175,7 +183,8 @@ jobs:
             Commit: ${{ github.sha }}
 
             **This is a rolling, unreviewed build — it always points at the
-            tip of `main`, not a stable version.** For stable, versioned
+            tip of `main`, not a stable version.** The APK shows Google test
+            ads. For stable, versioned
             releases see the other entries on the
             [Releases page](../../releases).
 

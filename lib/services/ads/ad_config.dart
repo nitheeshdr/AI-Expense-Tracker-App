@@ -4,17 +4,24 @@ import 'package:flutter/foundation.dart';
 
 /// Central place for AdMob unit IDs and global ad behavior.
 ///
-/// Ships with Google's official **test** ad units so ads render immediately
-/// and safely. To go live: set [useTestAds] to `false` and paste your real
-/// AdMob unit IDs below. Never click your own live ads — it violates AdMob
+/// Release builds serve the real units below; everything else gets Google's
+/// official test units (see [useTestAds]). Never click your own live ads — it violates AdMob
 /// policy and can get the account banned.
 class AdConfig {
   AdConfig._();
 
   /// Debug/profile builds always use Google's test units so running the app
   /// on your own phone never generates live (invalid) impressions or clicks.
-  /// Only release builds serve real ads.
-  static const bool useTestAds = !kReleaseMode;
+  /// Only release builds serve real ads, unless [testerMode] is on.
+  static bool get useTestAds => !kReleaseMode || _testBuild || testerMode;
+
+  /// Set by CI for the public "latest build" APK, which testers sideload:
+  /// `flutter build apk --release --dart-define=TEST_ADS=true`.
+  static const bool _testBuild = bool.fromEnvironment('TEST_ADS');
+
+  /// Per-phone switch for using a live release build safely (long-press the
+  /// app logo on the About screen). Loaded by `AdsManager.init`.
+  static bool testerMode = false;
 
   /// Hashed IDs of your own phones / testers' phones. Even in release builds
   /// these devices get test ads. Find the ID in logcat after an ad request:

@@ -66,7 +66,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     return list;
   }
 
-
   @override
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
@@ -78,13 +77,19 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.screenH,
-                AppSpacing.md, AppSpacing.screenH, AppSpacing.md),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenH,
+              AppSpacing.md,
+              AppSpacing.screenH,
+              AppSpacing.md,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Activity',
-                    style: AppType.h1.copyWith(color: c.textPrimary)),
+                Text(
+                  'Activity',
+                  style: AppType.h1.copyWith(color: c.textPrimary),
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 AppTextField(
                   controller: _search,
@@ -122,46 +127,48 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ),
           Expanded(
             child: txns.when(
+              skipLoadingOnReload: true,
               loading: () => ListView(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.screenH),
+                  horizontal: AppSpacing.screenH,
+                ),
                 children: List.generate(7, (_) => const SkeletonRow()),
               ),
               error: (e, _) => ErrorView(
-                  message: '$e',
-                  onRetry: () => ref.invalidate(allTransactionsProvider)),
+                message: '$e',
+                onRetry: () => ref.invalidate(allTransactionsProvider),
+              ),
               data: (all) {
                 final filtered = _apply(all);
-                if (filtered.isEmpty) {
-                  return EmptyState(
-                    icon: _query.isEmpty
-                        ? Icons.receipt_long_outlined
-                        : Icons.search_off_outlined,
-                    title: _query.isEmpty
-                        ? 'No transactions yet'
-                        : 'No matches',
-                    message: _query.isEmpty
-                        ? 'Tap + to add your first transaction.'
-                        : 'Try a different search or filter.',
-                  );
-                }
-                final grouped =
-                    DateGrouping.group(filtered, (t) => t.date);
+                final empty = EmptyState(
+                  icon: _query.isEmpty
+                      ? Icons.receipt_long_outlined
+                      : Icons.search_off_outlined,
+                  title: _query.isEmpty ? 'No transactions yet' : 'No matches',
+                  message: _query.isEmpty
+                      ? 'Tap + to add your first transaction.'
+                      : 'Try a different search or filter.',
+                );
+                final grouped = DateGrouping.group(filtered, (t) => t.date);
+                const slots = [10, 20];
                 var rowCount = 0;
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.screenH, 0, AppSpacing.screenH, 130),
+                    AppSpacing.screenH,
+                    0,
+                    AppSpacing.screenH,
+                    130,
+                  ),
                   children: [
+                    if (filtered.isEmpty) empty,
                     for (final entry in grouped.entries) ...[
                       _GroupHeader(
                         bucket: entry.key,
                         total: entry.value.fold(
-                            0.0,
-                            (a, t) =>
-                                a +
-                                (t.type == TxnType.expense
-                                    ? t.amount
-                                    : 0)),
+                          0.0,
+                          (a, t) =>
+                              a + (t.type == TxnType.expense ? t.amount : 0),
+                        ),
                         currency: cur,
                       ),
                       for (final t in entry.value) ...[
@@ -180,16 +187,24 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           child: TransactionRow(
                             txn: t,
                             currency: cur,
-                            onTap: () =>
-                                showTransactionDetail(context, ref, t),
+                            onTap: () => showTransactionDetail(context, ref, t),
                           ),
                         ),
-                        // Sparse inline native ads (max 2), spaced well
-                        // apart so swipe/tap on rows can't land on them.
-                        if (++rowCount % 10 == 0 && rowCount <= 20)
-                          const NativeAdCard(),
+                        // Sparse inline native ads (max 2).
+                        if (slots.contains(++rowCount))
+                          NativeAdCard(
+                            key: ValueKey('activity_native_$rowCount'),
+                          ),
                       ],
                     ],
+                    // Slots a search/filter left no room for stay in the tree,
+                    // hidden — otherwise each keystroke requests new ads.
+                    for (final n in slots)
+                      if (filtered.length < n)
+                        NativeAdCard(
+                          key: ValueKey('activity_native_$n'),
+                          visible: false,
+                        ),
                   ],
                 );
               },
@@ -205,21 +220,21 @@ enum _Filter { all, expense, income }
 
 extension on _Filter {
   String get label => switch (this) {
-        _Filter.all => 'All',
-        _Filter.expense => 'Expenses',
-        _Filter.income => 'Income',
-      };
+    _Filter.all => 'All',
+    _Filter.expense => 'Expenses',
+    _Filter.income => 'Income',
+  };
 }
 
 enum _Sort { dateDesc, dateAsc, amountDesc, amountAsc }
 
 extension on _Sort {
   String get label => switch (this) {
-        _Sort.dateDesc => 'Newest',
-        _Sort.dateAsc => 'Oldest',
-        _Sort.amountDesc => 'Highest',
-        _Sort.amountAsc => 'Lowest',
-      };
+    _Sort.dateDesc => 'Newest',
+    _Sort.dateAsc => 'Oldest',
+    _Sort.amountDesc => 'Highest',
+    _Sort.amountAsc => 'Lowest',
+  };
 }
 
 class _SortButton extends StatelessWidget {
@@ -242,9 +257,14 @@ class _SortButton extends StatelessWidget {
         children: [
           Icon(Icons.swap_vert, size: 18, color: cs.primary),
           const SizedBox(width: 2),
-          Text(current.label,
-              style: TextStyle(
-                  color: cs.primary, fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(
+            current.label,
+            style: TextStyle(
+              color: cs.primary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
@@ -345,15 +365,18 @@ class _GroupHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(
-          top: AppSpacing.lg, bottom: AppSpacing.xs),
+      padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.xs),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(bucket.label,
-              style: AppType.label.copyWith(color: c.textSecondary)),
-          Text('−${Money.format(total, code: currency, compact: true)}',
-              style: AppType.caption.copyWith(color: c.textTertiary)),
+          Text(
+            bucket.label,
+            style: AppType.label.copyWith(color: c.textSecondary),
+          ),
+          Text(
+            '−${Money.format(total, code: currency, compact: true)}',
+            style: AppType.caption.copyWith(color: c.textTertiary),
+          ),
         ],
       ),
     );

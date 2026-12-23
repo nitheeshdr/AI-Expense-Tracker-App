@@ -46,7 +46,11 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
     return AppScaffold(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screenH, AppSpacing.md, AppSpacing.screenH, 130),
+          AppSpacing.screenH,
+          AppSpacing.md,
+          AppSpacing.screenH,
+          130,
+        ),
         children: [
           Text('Merchants', style: AppType.h1.copyWith(color: c.textPrimary)),
           const SizedBox(height: AppSpacing.lg),
@@ -60,31 +64,37 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
           const BannerAdCard(),
           const SizedBox(height: AppSpacing.md),
           merchants.when(
+            skipLoadingOnReload: true,
             loading: () => Column(
-                children: List.generate(
-                    5,
-                    (_) => const Padding(
-                        padding: EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: Shimmer(height: 64, radius: AppRadii.md)))),
+              children: List.generate(
+                5,
+                (_) => const Padding(
+                  padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Shimmer(height: 64, radius: AppRadii.md),
+                ),
+              ),
+            ),
             error: (e, _) => ErrorView(message: '$e'),
             data: (list) {
               final q = _query.trim().toLowerCase();
               final filtered = q.isEmpty
                   ? list
                   : list
-                      .where((m) => m.merchant.toLowerCase().contains(q))
-                      .toList();
-              if (filtered.isEmpty) {
-                return EmptyState(
-                  emoji: '🏪',
-                  title: list.isEmpty ? 'No merchants yet' : 'No matches',
-                  message: list.isEmpty
-                      ? 'Add or import a few transactions first.'
-                      : 'Try a different search.',
-                );
-              }
+                        .where((m) => m.merchant.toLowerCase().contains(q))
+                        .toList();
+              // The two ad slots stay in the tree, hidden, when a search leaves
+              // too few rows — otherwise each keystroke requests new ads.
+              const slots = [5, 13];
               return Column(
                 children: [
+                  if (filtered.isEmpty)
+                    EmptyState(
+                      emoji: '🏪',
+                      title: list.isEmpty ? 'No merchants yet' : 'No matches',
+                      message: list.isEmpty
+                          ? 'Add or import a few transactions first.'
+                          : 'Try a different search.',
+                    ),
                   for (final (i, m) in filtered.indexed) ...[
                     _MerchantRow(
                       summary: m,
@@ -96,11 +106,15 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
                         ),
                       ),
                     ),
-                    if (i == 4 || i == 12) ...[
-                      const NativeAdCard(),
-                      const SizedBox(height: AppSpacing.sm),
-                    ],
+                    if (slots.contains(i + 1))
+                      NativeAdCard(key: ValueKey('merchants_native_${i + 1}')),
                   ],
+                  for (final n in slots)
+                    if (filtered.length < n)
+                      NativeAdCard(
+                        key: ValueKey('merchants_native_$n'),
+                        visible: false,
+                      ),
                 ],
               );
             },
@@ -135,25 +149,30 @@ class _MerchantRow extends StatelessWidget {
               radius: 20,
               backgroundColor: c.accentSoft,
               child: Text(
-                  summary.merchant.isNotEmpty
-                      ? summary.merchant[0].toUpperCase()
-                      : '?',
-                  style: TextStyle(
-                      color: c.accent, fontWeight: FontWeight.w700)),
+                summary.merchant.isNotEmpty
+                    ? summary.merchant[0].toUpperCase()
+                    : '?',
+                style: TextStyle(color: c.accent, fontWeight: FontWeight.w700),
+              ),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(summary.merchant,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.h3
-                          .copyWith(color: c.textPrimary, fontSize: 15)),
                   Text(
-                      '${summary.count} transaction${summary.count == 1 ? '' : 's'} · last ${Dates.relative(summary.lastDate)}',
-                      style: AppType.caption.copyWith(color: c.textTertiary)),
+                    summary.merchant,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.h3.copyWith(
+                      color: c.textPrimary,
+                      fontSize: 15,
+                    ),
+                  ),
+                  Text(
+                    '${summary.count} transaction${summary.count == 1 ? '' : 's'} · last ${Dates.relative(summary.lastDate)}',
+                    style: AppType.caption.copyWith(color: c.textTertiary),
+                  ),
                 ],
               ),
             ),
@@ -162,17 +181,23 @@ class _MerchantRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 if (summary.sent > 0)
-                  Text('-${Money.format(summary.sent, code: currency, compact: true)}',
-                      style: TextStyle(
-                          color: c.expense,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13)),
+                  Text(
+                    '-${Money.format(summary.sent, code: currency, compact: true)}',
+                    style: TextStyle(
+                      color: c.expense,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
                 if (summary.received > 0)
-                  Text('+${Money.format(summary.received, code: currency, compact: true)}',
-                      style: TextStyle(
-                          color: c.income,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13)),
+                  Text(
+                    '+${Money.format(summary.received, code: currency, compact: true)}',
+                    style: TextStyle(
+                      color: c.income,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
               ],
             ),
             Icon(Icons.chevron_right, color: c.textTertiary, size: 20),

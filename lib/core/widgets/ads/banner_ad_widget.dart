@@ -7,8 +7,12 @@ import '../../../services/ads/ad_config.dart';
 import '../../../services/ads/ads_manager.dart';
 import '../../design/spacing.dart';
 
-/// Standard anchored adaptive banner (~50-60dp tall) sized to the available width (via LayoutBuilder).
-/// Uses the real platform ad size reported after load so it always renders.
+/// Standard anchored adaptive banner (~50-60dp tall) sized to the available
+/// width (via LayoutBuilder).
+///
+/// The slot's full height is reserved *before* the ad is requested, so an ad
+/// arriving late never pushes content down under the user's finger (a classic
+/// source of accidental clicks). It collapses again if nothing could load.
 ///
 /// Loading is resilient to a slow SDK start and to no-fill: it waits for
 /// [AdsManager.ready] instead of giving up when built early, retries with
@@ -30,7 +34,10 @@ class _BannerAdCardState extends State<BannerAdCard>
   bool get wantKeepAlive => true;
 
   BannerAd? _ad;
-  AdSize? _size;
+
+  /// Space held for the ad; null while there is nothing to show or wait for.
+  AdSize? _slot;
+  bool _loaded = false;
   int _width = 0;
   int _attempts = 0;
   bool _loading = false;
@@ -42,26 +49,44 @@ class _BannerAdCardState extends State<BannerAdCard>
     super.initState();
     AdsManager.instance.ready.addListener(_kick);
     AdsManager.instance.resumeTick.addListener(_onResume);
+    AdsManager.instance.changes.addListener(_onAdFreeChanged);
   }
 
   @override
   void dispose() {
     AdsManager.instance.ready.removeListener(_kick);
     AdsManager.instance.resumeTick.removeListener(_onResume);
+    AdsManager.instance.changes.removeListener(_onAdFreeChanged);
     _retryTimer?.cancel();
     _ad?.dispose();
     super.dispose();
   }
 
   void _onResume() {
-    if (_size != null || _loading) return;
+    if (_loaded || _loading) return;
     _attempts = 0; // fresh start after a background trip
     _retryTimer?.cancel();
     _kick();
   }
 
+  /// Takes the ad down as soon as an ad-free window starts.
+  void _onAdFreeChanged() {
+    if (!mounted || !AdsManager.instance.isAdFreeActive) return;
+    _retryTimer?.cancel();
+    final old = _ad;
+    if (old == null && _slot == null) return;
+    setState(() {
+      _ad = null;
+      _slot = null;
+      _loaded = false;
+      _loading = false;
+    });
+    // Only after the AdWidget has left the tree.
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+  }
+
   void _kick() {
-    if (mounted && _size == null && !_loading) _load();
+    if (mounted && !_loaded && !_loading) _load();
   }
 
   Future<void> _load() async {
@@ -74,7 +99,7 @@ class _BannerAdCardState extends State<BannerAdCard>
     _loading = true;
     // ignore: deprecated_member_use
     final size = await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(_width);
-    if (size == null || !mounted) {
+    if (size == null || !mounted || AdsManager.instance.isAdFreeActive) {
       _loading = false;
       return;
     }
@@ -83,18 +108,21 @@ class _BannerAdCardState extends State<BannerAdCard>
       size: size,
       request: const AdRequest(),
       listener: BannerAdListener(
-        onAdLoaded: (ad) async {
+        onAdLoaded: (ad) {
+          if (!mounted || !identical(_ad, ad)) return;
           _attempts = 0;
-          final platformSize = await (ad as BannerAd).getPlatformAdSize();
           _loading = false;
-          if (!mounted) return;
-          setState(() => _size = platformSize ?? size);
+          setState(() => _loaded = true);
         },
         onAdFailedToLoad: (ad, err) {
           ad.dispose();
-          if (identical(_ad, ad)) _ad = null;
-          _loading = false;
           debugPrint('Banner failed: ${err.code} ${err.message}');
+          if (!mounted || !identical(_ad, ad)) return;
+          _loading = false;
+          setState(() {
+            _ad = null;
+            _slot = null;
+          });
           if (AdsManager.isRetryable(err) && _attempts < _maxAttempts) {
             _retryTimer?.cancel();
             _retryTimer = Timer(
@@ -103,7 +131,10 @@ class _BannerAdCardState extends State<BannerAdCard>
         },
       ),
     );
-    _ad = ad;
+    setState(() {
+      _ad = ad;
+      _slot = size;
+    });
     await ad.load();
   }
 
@@ -119,14 +150,13 @@ class _BannerAdCardState extends State<BannerAdCard>
           _width = w;
           if (first) WidgetsBinding.instance.addPostFrameCallback((_) => _kick());
         }
-        if (_size == null ||
-            _ad == null ||
-            AdsManager.instance.isAdFreeActive) {
+        final slot = _slot;
+        if (slot == null || AdsManager.instance.isAdFreeActive) {
           return const SizedBox.shrink();
         }
         return Card(
           clipBehavior: Clip.antiAlias,
-          margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          margin: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
           child: Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Column(
@@ -144,9 +174,9 @@ class _BannerAdCardState extends State<BannerAdCard>
                   ),
                 ),
                 SizedBox(
-                  width: _size!.width.toDouble(),
-                  height: _size!.height.toDouble(),
-                  child: AdWidget(ad: _ad!),
+                  width: slot.width.toDouble(),
+                  height: slot.height.toDouble(),
+                  child: _loaded ? AdWidget(ad: _ad!) : null,
                 ),
               ],
             ),

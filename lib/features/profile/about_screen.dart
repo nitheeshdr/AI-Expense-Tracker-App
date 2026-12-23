@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/design/spacing.dart';
+import '../../services/ads/ads_manager.dart';
 import '../../services/review/review_service.dart';
 
 const _githubUrl = 'https://github.com/nitheeshdr/AI-Expense-Tracker-App';
@@ -20,7 +21,17 @@ class _Release {
   const _Release(this.version, this.date, this.changes);
 }
 
+/// Shown in the app; keep in step with `version` in pubspec.yaml.
+const kAppVersion = '3.6.7';
+
 const _changelog = [
+  _Release('3.6.7', 'Dec 2026', [
+    'Fixed: rewards are now granted after you watch a full rewarded ad',
+    'Fixed: ads no longer reload whenever your data refreshes or you search and filter',
+    'Fixed: edits to transactions captured from SMS are no longer overwritten when the app syncs',
+    'Ads keep their space while loading, so the page no longer jumps, and the AI chat ad moved away from the message box',
+    'No more full-screen ads when an AI answer arrives, or right after a rating request',
+  ]),
   _Release('3.6.6', 'Dec 2026', [
     'Ad configuration update',
   ]),
@@ -161,6 +172,14 @@ const _changelog = [
   ]),
 ];
 
+Future<void> _toggleTesterMode(BuildContext context) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final on = await AdsManager.instance.toggleTesterMode();
+  messenger.showSnackBar(SnackBar(
+      content: Text('Test ads ${on ? 'on' : 'off'} for this phone — '
+          'close and reopen the app to apply.')));
+}
+
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
@@ -178,17 +197,21 @@ class AboutScreen extends StatelessWidget {
           Center(
             child: Column(
               children: [
-                 Image.asset(
-                  'assets/logo/app-logo.png',
-                  height: 64,
-                  fit: BoxFit.contain,
+                // Long-press: switch this phone to Google test ads.
+                GestureDetector(
+                  onLongPress: () => _toggleTesterMode(context),
+                  child: Image.asset(
+                    'assets/logo/app-logo.png',
+                    height: 64,
+                    fit: BoxFit.contain,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text('AI Expense Tracker',
                     style: theme.textTheme.titleLarge
                         ?.copyWith(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 2),
-                Text('Version 3.6.0 (build 33)',
+                Text('Version $kAppVersion',
                     style: theme.textTheme.bodyMedium
                         ?.copyWith(color: cs.onSurfaceVariant)),
                 const SizedBox(height: AppSpacing.sm),
@@ -226,7 +249,7 @@ class AboutScreen extends StatelessWidget {
                 onTap: () => showLicensePage(
                   context: context,
                   applicationName: 'AI Expense Tracker',
-                  applicationVersion: '3.6.0',
+                  applicationVersion: kAppVersion,
                   applicationLegalese: '© 2026 Nitheesh Rajendran · Setups Works',
                 ),
               ),
