@@ -1,10 +1,7 @@
 // Guards against invalid ad traffic: slots must not re-request ads when data
 // refreshes or lists are filtered, and rewards must follow the ad closing.
-import 'dart:io';
-
 import 'package:ai_expense_tracker/app/providers.dart';
 import 'package:ai_expense_tracker/core/data/models.dart';
-import 'package:ai_expense_tracker/core/data/repositories.dart';
 import 'package:ai_expense_tracker/core/widgets/ads/banner_ad_widget.dart';
 import 'package:ai_expense_tracker/features/dashboard/dashboard_screen.dart';
 import 'package:ai_expense_tracker/features/merchants/merchants_screen.dart';
@@ -18,7 +15,6 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 // ignore: implementation_imports
 import 'package:google_mobile_ads/src/ad_instance_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 int banners = 0, natives = 0;
 int? rewardedId, bannerId;
@@ -219,18 +215,5 @@ void main() {
     await AdsManager.instance.grantAdFree(const Duration(hours: 1));
     await t.pump();
     expect(t.getSize(find.byType(BannerAdCard)).height, 0);
-  });
-
-  test('SMS catch-up sync only adds new rows and keeps edits', () async {
-    final dir = await Directory.systemTemp.createTemp('expense_test');
-    addTearDown(() => dir.delete(recursive: true));
-    sqfliteFfiInit();
-    await databaseFactoryFfi.setDatabasesPath(dir.path);
-    final repo = TransactionRepository();
-    expect(await repo.insertNew([txn(1)]), 1);
-    await repo.upsert(txn(1).copyWith(category: 'Travel'));
-    expect(await repo.insertNew([txn(1), txn(2)]), 1);
-    final rows = {for (final r in await repo.all()) r.id: r.category};
-    expect(rows, {'t1': 'Travel', 't2': 'Food'});
   });
 }

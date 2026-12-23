@@ -22,9 +22,13 @@ class _Release {
 }
 
 /// Shown in the app; keep in step with `version` in pubspec.yaml.
-const kAppVersion = '3.6.7';
+const kAppVersion = '3.6.8';
 
 const _changelog = [
+  _Release('3.6.8', 'Dec 2026', [
+    'Fixed: a bank SMS received while the app was open could be added twice — existing duplicates are cleaned up automatically',
+    'Importing from SMS again no longer overwrites transactions you edited',
+  ]),
   _Release('3.6.7', 'Dec 2026', [
     'Fixed: rewards are now granted after you watch a full rewarded ad',
     'Fixed: ads no longer reload whenever your data refreshes or you search and filter',

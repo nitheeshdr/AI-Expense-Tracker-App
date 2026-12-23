@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 
+import '../../services/sms/sms_reconciler.dart';
 import '../db/app_database.dart';
 import 'models.dart';
 
@@ -30,20 +31,38 @@ class TransactionRepository {
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  /// Inserts only transactions whose id isn't stored yet and returns how many
-  /// were added. Rows already there are left alone, keeping the user's edits.
-  Future<int> insertNew(List<TransactionEntity> txns) async {
+  /// Brings SMS transactions in line with the messages read from the inbox:
+  /// adds the missing ones and removes second copies of the same message (see
+  /// [SmsReconciler]). Other rows are left alone, keeping the user's edits.
+  Future<({int added, int removed})> syncSms(
+      List<TransactionEntity> inbox) async {
+    if (inbox.isEmpty) return (added: 0, removed: 0);
     final db = await AppDatabase.instance.database;
-    var added = 0;
-    for (final t in txns) {
-      final existing = await db.query('transactions',
-          columns: ['id'], where: 'id = ?', whereArgs: [t.id], limit: 1);
-      if (existing.isNotEmpty) continue;
-      await db.insert('transactions', t.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.ignore);
-      added++;
-    }
-    return added;
+    return db.transaction((tx) async {
+      final rows = await tx.query('transactions',
+          columns: ['id', 'created_at', 'updated_at'],
+          where: "substr(id, 1, 4) = 'sms_'");
+      final diff = SmsReconciler.reconcile(
+        inboxIds: inbox.map((t) => t.id),
+        stored: [
+          for (final r in rows)
+            StoredSms(r['id'] as String,
+                // Both stamps are set together on capture; only edits move
+                // updated_at.
+                edited: (r['updated_at'] as int) - (r['created_at'] as int) >
+                    1000),
+        ],
+      );
+      for (final t in inbox) {
+        if (!diff.insert.contains(t.id)) continue;
+        await tx.insert('transactions', t.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      for (final id in diff.delete) {
+        await tx.delete('transactions', where: 'id = ?', whereArgs: [id]);
+      }
+      return (added: diff.insert.length, removed: diff.delete.length);
+    });
   }
 
   Future<void> delete(String id) async {

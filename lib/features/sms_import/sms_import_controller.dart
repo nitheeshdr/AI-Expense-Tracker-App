@@ -36,6 +36,10 @@ class SmsImportController extends Notifier<SmsImportState> {
   static const _kGranted = 'sms_granted';
   static const _kLastSync = 'sms_last_sync_ms';
 
+  /// Set once the whole inbox has been checked for the duplicate rows that
+  /// versions before 3.6.8 could create.
+  static const _kDeduped = 'sms_deduped_v1';
+
   @override
   SmsImportState build() => const SmsImportState();
 
@@ -71,7 +75,8 @@ class SmsImportController extends Notifier<SmsImportState> {
     try {
       // Re-scan a little earlier than the last sync to be safe; stable ids
       // make re-imports idempotent (no duplicates).
-      final lastSync = prefs.getInt(_kLastSync) ?? 0;
+      final deduped = prefs.getBool(_kDeduped) ?? false;
+      final lastSync = deduped ? prefs.getInt(_kLastSync) ?? 0 : 0;
       final sinceMs = lastSync > 0
           ? lastSync - const Duration(hours: 6).inMilliseconds
           : DateTime.now()
@@ -81,10 +86,13 @@ class SmsImportController extends Notifier<SmsImportState> {
       final txns = await reader.importTransactions(sinceMs: sinceMs);
       // The look-back window re-reads messages already stored; only refresh the
       // app when something is actually new.
-      final added = await ref.read(transactionRepoProvider).insertNew(txns);
-      if (added > 0) ref.read(dataRevisionProvider.notifier).bump();
+      final r = await ref.read(transactionRepoProvider).syncSms(txns);
+      if (r.added + r.removed > 0) {
+        ref.read(dataRevisionProvider.notifier).bump();
+      }
       await _markSynced(prefs);
-      return added;
+      if (!deduped) await prefs.setBool(_kDeduped, true);
+      return r.added;
     } catch (_) {
       return 0;
     } finally {
@@ -121,18 +129,17 @@ class SmsImportController extends Notifier<SmsImportState> {
       await prefs.setBool(_kGranted, true);
 
       final txns = await reader.importTransactions();
-      final repo = ref.read(transactionRepoProvider);
-      for (final t in txns) {
-        await repo.upsert(t);
-      }
+      final r = await ref.read(transactionRepoProvider).syncSms(txns);
       await _markSynced(prefs);
       ref.read(dataRevisionProvider.notifier).bump();
       state = SmsImportState(
         phase: SmsImportPhase.done,
-        imported: txns.length,
+        imported: r.added,
         message: txns.isEmpty
             ? 'No bank transactions found in your recent SMS.'
-            : 'Imported ${txns.length} transactions from SMS.',
+            : r.added == 0
+                ? 'Already up to date — no new bank SMS to import.'
+                : 'Imported ${r.added} transaction${r.added == 1 ? '' : 's'} from SMS.',
       );
       // A completed import is a meaningful action (frequency-capped).
       await ref.read(adsManagerProvider).registerActionAndMaybeShow();
