@@ -22,9 +22,13 @@ class _Release {
 }
 
 /// Shown in the app; keep in step with `version` in pubspec.yaml.
-const kAppVersion = '3.6.8';
+const kAppVersion = '3.6.9';
 
 const _changelog = [
+  _Release('3.6.9', 'Dec 2026', [
+    'Fixed: ads now start after a launch without internet, once you return to the app',
+    'No more full-screen ads after deleting a transaction or importing SMS, and no second ad prompt right after a full-screen ad',
+  ]),
   _Release('3.6.8', 'Dec 2026', [
     'Fixed: a bank SMS received while the app was open could be added twice — existing duplicates are cleaned up automatically',
     'Importing from SMS again no longer overwrites transactions you edited',

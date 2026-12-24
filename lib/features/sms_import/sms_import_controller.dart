@@ -141,8 +141,6 @@ class SmsImportController extends Notifier<SmsImportState> {
                 ? 'Already up to date — no new bank SMS to import.'
                 : 'Imported ${r.added} transaction${r.added == 1 ? '' : 's'} from SMS.',
       );
-      // A completed import is a meaningful action (frequency-capped).
-      await ref.read(adsManagerProvider).registerActionAndMaybeShow();
     } catch (e) {
       state = SmsImportState(
         phase: SmsImportPhase.denied,

@@ -17,7 +17,8 @@ import 'package:google_mobile_ads/src/ad_instance_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 int banners = 0, natives = 0;
-int? rewardedId, bannerId;
+int? rewardedId, bannerId, interstitialId;
+int interstitialShows = 0;
 
 void mockAds() {
   banners = natives = 0;
@@ -29,6 +30,10 @@ void mockAds() {
         bannerId = (c.arguments as Map)['adId'] as int;
       case 'loadNativeAd':
         natives++;
+      case 'loadInterstitialAd':
+        interstitialId = (c.arguments as Map)['adId'] as int;
+      case 'showAdWithoutView':
+        if ((c.arguments as Map)['adId'] == interstitialId) interstitialShows++;
       case 'loadRewardedAd':
         rewardedId = (c.arguments as Map)['adId'] as int;
       case 'AdSize#getAnchoredAdaptiveBannerAdSize':
@@ -178,6 +183,27 @@ void main() {
     expect(t.getSize(find.byType(BannerAdCard)).height, 0);
     await t.pump(const Duration(minutes: 10));
     expect(banners, 1);
+  });
+
+  // Before the rewarded test: any closed full-screen ad starts the minimum gap.
+  testWidgets('interstitial is paced and followed by no other prompt',
+      (t) async {
+    mockAds();
+    final ads = AdsManager.instance;
+    await adEvent(t, interstitialId!, 'onAdLoaded');
+    for (var i = 0; i < 3; i++) {
+      await ads.registerActionAndMaybeShow();
+    }
+    expect(interstitialShows, 0);
+    await ads.registerActionAndMaybeShow();
+    expect(interstitialShows, 1);
+    await adEvent(t, interstitialId!, 'onAdDismissedFullScreenContent');
+    await t.pump(const Duration(seconds: 1));
+    await adEvent(t, interstitialId!, 'onAdLoaded');
+    for (var i = 0; i < 8; i++) {
+      await ads.registerActionAndMaybeShow();
+    }
+    expect(interstitialShows, 1, reason: 'within the minimum gap');
   });
 
   testWidgets('rewarded result waits for the ad to close', (t) async {

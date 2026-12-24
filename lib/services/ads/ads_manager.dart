@@ -26,7 +26,6 @@ class AdsManager {
   RewardedAd? _rewarded;
 
   int _actionCount = 0;
-  DateTime _lastInterstitial = DateTime.fromMillisecondsSinceEpoch(0);
 
   static const _kAdFreeUntil = 'ad_free_until';
   static const _kTesterMode = 'ads_tester_mode';
@@ -105,26 +104,42 @@ class AdsManager {
     });
   }
 
-  Future<void> init() async {
-    if (_initialized) return;
-    await _gatherConsent();
-    if (!await ConsentInformation.instance.canRequestAds()) return;
-    final prefs = await SharedPreferences.getInstance();
-    final untilMs = prefs.getInt(_kAdFreeUntil);
-    if (untilMs != null) {
-      _adFreeUntil = DateTime.fromMillisecondsSinceEpoch(untilMs);
-    }
-    AdConfig.testerMode = prefs.getBool(_kTesterMode) ?? false;
+  Future<void>? _starting;
+
+  /// Safe to call again: does nothing once the SDK is running, and otherwise
+  /// retries (e.g. the first launch was offline, so consent never resolved).
+  Future<void> init() {
+    if (_initialized) return Future.value();
+    return _starting ??= _init().whenComplete(() => _starting = null);
+  }
+
+  Future<void> _init() async {
     try {
-      if (AdConfig.testDeviceIds.isNotEmpty) {
-        await MobileAds.instance.updateRequestConfiguration(
-            RequestConfiguration(testDeviceIds: AdConfig.testDeviceIds));
+      final prefs = await SharedPreferences.getInstance();
+      final untilMs = prefs.getInt(_kAdFreeUntil);
+      if (untilMs != null) {
+        _adFreeUntil = DateTime.fromMillisecondsSinceEpoch(untilMs);
       }
-      await MobileAds.instance.initialize();
+      AdConfig.testerMode = prefs.getBool(_kTesterMode) ?? false;
+      // As in Google's UMP sample: consent from an earlier session lets ads
+      // start at once, while this launch's update is still running.
+      final consent = _gatherConsent();
+      await _startSdkIfAllowed();
+      await consent;
+      await _startSdkIfAllowed();
     } catch (e) {
-      debugPrint('MobileAds init failed: $e');
-      return;
+      debugPrint('Ads init failed: $e');
     }
+  }
+
+  Future<void> _startSdkIfAllowed() async {
+    if (_initialized) return;
+    if (!await ConsentInformation.instance.canRequestAds()) return;
+    if (AdConfig.testDeviceIds.isNotEmpty) {
+      await MobileAds.instance.updateRequestConfiguration(
+          RequestConfiguration(testDeviceIds: AdConfig.testDeviceIds));
+    }
+    await MobileAds.instance.initialize();
     _initialized = true;
     // Wake banner/native slots that were built while the SDK was still
     // starting up — they used to give up silently and stay empty.
@@ -139,6 +154,7 @@ class AdsManager {
   void debugMarkReady() {
     _initialized = true;
     ready.value = true;
+    _loadInterstitial();
     _loadRewarded();
   }
 
@@ -195,7 +211,10 @@ class AdsManager {
   /// Call when the app returns to the foreground: reloads any empty or
   /// expired full-screen ad slot.
   void refreshIfNeeded() {
-    if (!_initialized) return;
+    if (!_initialized) {
+      unawaited(init());
+      return;
+    }
     final now = DateTime.now();
     // Resume also fires after every full-screen ad / permission dialog, and
     // all visited tabs stay mounted — so each resume used to re-request every
@@ -238,7 +257,6 @@ class AdsManager {
               _onFullScreenClosed();
               ad.dispose();
               _loadInterstitial();
-              _offerAdFreeSoon();
             },
             onAdFailedToShowFullScreenContent: (ad, err) {
               _onFullScreenClosed();
@@ -261,71 +279,44 @@ class AdsManager {
     );
   }
 
-  /// Call after a meaningful completed action (e.g. saving a transaction).
-  /// Shows an interstitial only every N actions and respecting a min time gap.
-  /// Skipped entirely during an earned ad-free window.
+  /// Call after the user finishes a task (saving a transaction or budget).
+  /// Don't call it for deletes, imports or navigation: a full-screen ad that
+  /// lands while the user is still working draws accidental clicks.
+  /// Shows an interstitial after N actions, respecting a minimum gap since
+  /// any full-screen ad. Skipped during an earned ad-free window.
   Future<void> registerActionAndMaybeShow() async {
     if (isAdFreeActive) return;
     _actionCount++;
-    final dueByCount =
-        _actionCount % AdConfig.interstitialEveryNActions == 0;
-    final dueByTime =
-        DateTime.now().difference(_lastInterstitial) >
-            AdConfig.interstitialMinGap;
+    if (_actionCount < AdConfig.interstitialEveryNActions) return;
+    if (_fullScreenOpenedAt != null || _sinceFullScreen < AdConfig.interstitialMinGap) {
+      return;
+    }
+    if (_interstitial != null && _expired(_interstitialLoadedAt)) {
+      _interstitial!.dispose();
+      _interstitial = null;
+    }
     final ad = _interstitial;
-    if (dueByCount && dueByTime && ad != null) {
-      _lastInterstitial = DateTime.now();
-      _interstitial = null; // single use
-      _fullScreenOpenedAt = DateTime.now();
-      try {
-        await ad.show();
-      } catch (e) {
-        debugPrint('Interstitial show failed: $e');
-        _onFullScreenClosed();
-        ad.dispose();
-      }
+    if (ad == null) {
+      _loadInterstitial();
+      return;
+    }
+    _actionCount = 0;
+    _interstitial = null; // single use
+    _fullScreenOpenedAt = DateTime.now();
+    try {
+      await ad.show();
+    } catch (e) {
+      debugPrint('Interstitial show failed: $e');
+      _onFullScreenClosed();
+      ad.dispose();
     }
   }
 
-  /// Offers the user a rewarded ad in exchange for an hour with no ads,
-  /// once the interstitial that just closed has fully settled off-screen —
-  /// stacking a dialog the instant a full-screen ad dismisses reads as one
-  /// jarring flash rather than two distinct moments.
-  void _offerAdFreeSoon() {
-    Future.delayed(const Duration(milliseconds: 500), _showAdFreeOffer);
-  }
+  Duration get _sinceFullScreen =>
+      DateTime.now().difference(_fullScreenClosedAt);
 
-  void _showAdFreeOffer() {
-    if (isAdFreeActive || !isRewardedReady) return;
-    final context = rootNavigatorKey.currentContext;
-    if (context == null) return;
-    showLiquidGlassDialog<void>(
-      context: context,
-      builder: (dialogContext) => LiquidGlassAlertDialog(
-        icon: Icon(Icons.play_circle_fill_rounded,
-            size: 40, color: Theme.of(dialogContext).colorScheme.primary),
-        title: const Text('Go ad-free for 1 hour'),
-        content: const Text(
-            'Watch a short video and every ad — banners, interstitials, '
-            'all of it — stays off for the next hour.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('No thanks'),
-          ),
-          LiquidGlassButton(
-            label: 'Watch ad',
-            height: 40,
-            onPressed: () async {
-              Navigator.of(dialogContext).pop();
-              final earned = await showRewarded();
-              if (earned) await grantAdFree(const Duration(hours: 1));
-            },
-          ),
-        ],
-      ),
-    );
-  }
+  bool _expired(DateTime loadedAt) =>
+      DateTime.now().difference(loadedAt) > _adTtl;
 
   /// Starts (or extends) the ad-free window. Stacks on any time already left.
   Future<void> grantAdFree(Duration d) async {
@@ -442,8 +433,9 @@ class AdsManager {
     // the user's navigation tap draws accidental clicks (invalid traffic).
     if (_pageOpens % AdConfig.rewardedInterstitialEveryNPages != 0) return;
     final now = DateTime.now();
-    if (now.difference(_lastRiOffer) < AdConfig.rewardedInterstitialMinGap ||
-        now.difference(_lastInterstitial) < AdConfig.interstitialMinGap) {
+    if (_fullScreenOpenedAt != null ||
+        now.difference(_lastRiOffer) < AdConfig.rewardedInterstitialMinGap ||
+        _sinceFullScreen < AdConfig.interstitialMinGap) {
       return;
     }
     if (_rewardedInterstitial != null &&
@@ -524,13 +516,20 @@ class AdsManager {
     if (earned) await grantAdFree(AdConfig.rewardedInterstitialReward);
   }
 
-  bool get isRewardedReady => _rewarded != null;
+  bool get isRewardedReady {
+    if (_rewarded != null && _expired(_rewardedLoadedAt)) {
+      _rewarded!.dispose();
+      _rewarded = null;
+      _loadRewarded();
+    }
+    return _rewarded != null;
+  }
 
   /// Shows a rewarded ad and waits until it closes. Resolves true if the user
   /// earned the reward. (`ad.show()` itself completes as soon as the ad opens,
   /// long before any reward, so it can't be used to decide the outcome.)
   Future<bool> showRewarded() async {
-    final ad = _rewarded;
+    final ad = isRewardedReady ? _rewarded : null;
     if (ad == null) {
       _loadRewarded();
       return false;
