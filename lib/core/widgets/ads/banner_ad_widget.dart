@@ -6,6 +6,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../../../services/ads/ad_config.dart';
 import '../../../services/ads/ads_manager.dart';
 import '../../design/spacing.dart';
+import 'ad_place.dart';
 
 /// Standard anchored adaptive banner (~50-60dp tall) sized to the available
 /// width (via LayoutBuilder).
@@ -17,7 +18,7 @@ import '../../design/spacing.dart';
 /// Loading is resilient to a slow SDK start and to no-fill: it waits for
 /// [AdsManager.ready] instead of giving up when built early, retries with
 /// jittered backoff, and tries again whenever the app returns to the
-/// foreground.
+/// foreground. A slot that closed reopens only off screen (see [AdPlace]).
 class BannerAdCard extends StatefulWidget {
   const BannerAdCard({super.key});
 
@@ -26,7 +27,7 @@ class BannerAdCard extends StatefulWidget {
 }
 
 class _BannerAdCardState extends State<BannerAdCard>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, AdPlace {
   // Keep the loaded ad alive while it's scrolled off-screen. Without this,
   // ListView disposes the slot and every scroll back fires a brand-new ad
   // request + impression — inflated traffic AdMob flags as invalid.
@@ -93,7 +94,8 @@ class _BannerAdCardState extends State<BannerAdCard>
     if (!mounted ||
         !AdsManager.instance.isInitialized ||
         AdsManager.instance.isAdFreeActive ||
-        _width <= 0) {
+        _width <= 0 ||
+        !mayOpen) {
       return;
     }
     _loading = true;
@@ -131,6 +133,7 @@ class _BannerAdCardState extends State<BannerAdCard>
         },
       ),
     );
+    markOpened();
     setState(() {
       _ad = ad;
       _slot = size;

@@ -8,12 +8,13 @@ import '../../../services/ads/ads_manager.dart';
 import '../../design/app_theme.dart';
 import '../../design/spacing.dart';
 import '../../design/typography.dart';
+import 'ad_place.dart';
 
 /// Inline native ad that blends into feeds. Uses the plugin's medium native
 /// template, themed to the app's colors/typography so it reads like a card in
 /// the list rather than a jarring banner. The slot's height is reserved before
 /// the request so a late ad never shifts rows under the user's finger; it
-/// collapses if nothing could load.
+/// collapses if nothing could load, and reopens only off screen (see [AdPlace]).
 ///
 /// In lists that filter or re-order, give each slot a stable [Key] and keep it
 /// in the tree with [visible] false instead of removing it: removing it throws
@@ -27,7 +28,7 @@ class NativeAdCard extends StatefulWidget {
 }
 
 class _NativeAdCardState extends State<NativeAdCard>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, AdPlace {
   // Keep the loaded ad alive while it's scrolled off-screen so scrolling
   // back doesn't fire a fresh ad request + impression every time.
   @override
@@ -96,11 +97,13 @@ class _NativeAdCardState extends State<NativeAdCard>
 
   void _load() {
     if (!AdsManager.instance.isInitialized ||
-        AdsManager.instance.isAdFreeActive) {
+        AdsManager.instance.isAdFreeActive ||
+        !mayOpen) {
       return;
     }
     _loading = true;
     _requested = true;
+    markOpened();
     final c = AppTheme.of(context);
     final ad = NativeAd(
       adUnitId: AdConfig.nativeUnit,

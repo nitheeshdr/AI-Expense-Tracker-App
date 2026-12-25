@@ -106,6 +106,11 @@ class AdsManager {
 
   Future<void>? _starting;
 
+  /// True when the SDK did not start with the app but on a later return to it,
+  /// so slots already on screen would push the page down if they opened.
+  bool get startedLate => _startedLate;
+  bool _startedLate = false;
+
   /// Safe to call again: does nothing once the SDK is running, and otherwise
   /// retries (e.g. the first launch was offline, so consent never resolved).
   Future<void> init() {
@@ -212,6 +217,9 @@ class AdsManager {
   /// expired full-screen ad slot.
   void refreshIfNeeded() {
     if (!_initialized) {
+      // Not while the first start is still running, e.g. when a permission
+      // dialog closes.
+      if (_starting == null) _startedLate = true;
       unawaited(init());
       return;
     }

@@ -22,9 +22,12 @@ class _Release {
 }
 
 /// Shown in the app; keep in step with `version` in pubspec.yaml.
-const kAppVersion = '3.6.9';
+const kAppVersion = '3.6.10';
 
 const _changelog = [
+  _Release('3.6.10', 'Dec 2026', [
+    'Fixed: the page no longer jumps when you return to the app and an empty ad space fills again',
+  ]),
   _Release('3.6.9', 'Dec 2026', [
     'Fixed: ads now start after a launch without internet, once you return to the app',
     'No more full-screen ads after deleting a transaction or importing SMS, and no second ad prompt right after a full-screen ad',

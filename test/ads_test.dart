@@ -3,6 +3,7 @@
 import 'package:ai_expense_tracker/app/providers.dart';
 import 'package:ai_expense_tracker/core/data/models.dart';
 import 'package:ai_expense_tracker/core/widgets/ads/banner_ad_widget.dart';
+import 'package:ai_expense_tracker/core/widgets/ads/native_ad_widget.dart';
 import 'package:ai_expense_tracker/features/dashboard/dashboard_screen.dart';
 import 'package:ai_expense_tracker/features/merchants/merchants_screen.dart';
 import 'package:ai_expense_tracker/features/transactions/transactions_screen.dart';
@@ -17,7 +18,7 @@ import 'package:google_mobile_ads/src/ad_instance_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 int banners = 0, natives = 0;
-int? rewardedId, bannerId, interstitialId;
+int? rewardedId, bannerId, nativeId, interstitialId;
 int interstitialShows = 0;
 
 void mockAds() {
@@ -30,6 +31,7 @@ void mockAds() {
         bannerId = (c.arguments as Map)['adId'] as int;
       case 'loadNativeAd':
         natives++;
+        nativeId = (c.arguments as Map)['adId'] as int;
       case 'loadInterstitialAd':
         interstitialId = (c.arguments as Map)['adId'] as int;
       case 'showAdWithoutView':
@@ -183,6 +185,35 @@ void main() {
     expect(t.getSize(find.byType(BannerAdCard)).height, 0);
     await t.pump(const Duration(minutes: 10));
     expect(banners, 1);
+  });
+
+  testWidgets('a closed slot reopens only below the screen', (t) async {
+    for (final (gap, reopens) in [(0.0, false), (2000.0, true)]) {
+      mockAds();
+      await t.pumpWidget(MaterialApp(
+          key: ValueKey(gap),
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: Column(children: [
+            SizedBox(height: gap),
+            const BannerAdCard(),
+            const NativeAdCard(),
+          ])))));
+      await settle(t);
+      expect((banners, natives), (1, 1));
+      for (final id in [bannerId!, nativeId!]) {
+        await adEvent(t, id, 'onAdFailedToLoad', {
+          'loadAdError': LoadAdError(3, 'test', 'no fill', null),
+        });
+      }
+      expect(t.getSize(find.byType(BannerAdCard)).height, 0);
+      expect(t.getSize(find.byType(NativeAdCard)).height, 0);
+      AdsManager.instance.resumeTick.value++;
+      await settle(t);
+      expect((banners, natives), reopens ? (2, 2) : (1, 1));
+      expect(t.getSize(find.byType(NativeAdCard)).height,
+          reopens ? greaterThan(300) : 0);
+    }
   });
 
   // Before the rewarded test: any closed full-screen ad starts the minimum gap.
